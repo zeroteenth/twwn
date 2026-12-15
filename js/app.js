@@ -36,7 +36,7 @@
     tag: '<path d="M3.5 12.5v-8a1 1 0 0 1 1-1h8l8 8-9 9z"/><path d="M8.5 8.5h.01" stroke-width="3"/>',
   };
   const MAIN = ['game', 'food', 'work', 'shop'];
-  const K_TX = 'twwn.tx.v1', K_CAT = 'twwn.cat.v1', K_LAST = 'twwn.lastcat';
+  const K_TX = 'twwn.tx.v1', K_CAT = 'twwn.cat.v1', K_LAST = 'twwn.lastcat', K_VIEW = 'twwn.view';
 
   const LS = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -55,6 +55,7 @@
     syncNote: '',
     syncWarn: false,
     ym: todayISO().slice(0, 7),
+    view: LS.get(K_VIEW) === 'year' ? 'year' : 'month',
     filter: 'all',
     q: '',
     limit: 120,
@@ -256,17 +257,23 @@
 
   // ---------------- render ----------------
   const sortTx = (a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.ts - a.ts;
+  const isYear = () => S.view === 'year';
+  const scope = () => (isYear() ? S.ym.slice(0, 4) : S.ym);
+  const unit = () => (isYear() ? 'ปี' : 'เดือน');
+  const F_MLONG = new Intl.DateTimeFormat('th-TH', { month: 'long' });
+  const F_MSHORT = new Intl.DateTimeFormat('th-TH', { month: 'short' });
 
-  function monthTotals(list, ym) {
-    let inc = 0, exp = 0;
-    for (const t of list) if (t.date.startsWith(ym)) t.type === 'in' ? (inc += t.amount) : (exp += t.amount);
-    return { inc, exp, net: inc - exp };
+  function totals(list, prefix) {
+    let inc = 0, exp = 0, n = 0;
+    for (const t of list) if (t.date.startsWith(prefix)) { n++; t.type === 'in' ? (inc += t.amount) : (exp += t.amount); }
+    return { inc, exp, net: inc - exp, n };
   }
   function shiftYM(ym, k) {
     const [y, m] = ym.split('-').map(Number);
     const d = new Date(y, m - 1 + k, 1);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   }
+  const moneyNet = n => (n < 0 ? '−' : '+') + baht(Math.abs(n));
 
   function render() {
     renderSync();
@@ -274,7 +281,7 @@
     renderForm();
     renderList();
     renderCatBars();
-    drawDaily();
+    drawChart();
     renderStoreNote();
   }
 
@@ -292,31 +299,38 @@
   function renderTop() {
     const list = allTx();
     const [y, m] = S.ym.split('-').map(Number);
-    $('#monthLabel').textContent = F_MONTH.format(new Date(y, m - 1, 1));
+    const u = unit();
+    $('#monthLabel').textContent = isYear() ? `ปี ${y + 543}` : F_MONTH.format(new Date(y, m - 1, 1));
+    $('#prevM').setAttribute('aria-label', u + 'ก่อน');
+    $('#nextM').setAttribute('aria-label', u + 'ถัดไป');
+    $$('.viewseg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.view)));
+    $('#netLab').textContent = 'คงเหลือทั้ง' + u;
     const known = S.ready || S.tx.size > 0;
-    const cur = monthTotals(list, S.ym);
-    const prev = monthTotals(list, shiftYM(S.ym, -1));
+    const cur = totals(list, scope());
+    const prev = totals(list, isYear() ? String(y - 1) : shiftYM(S.ym, -1));
     $('#net').textContent = known ? (cur.net < 0 ? '−' : '') + baht(Math.abs(cur.net)) : '—';
     $('#inc').textContent = known ? '+' + baht(cur.inc) : '—';
     $('#exp').textContent = known ? '−' + baht(cur.exp) : '—';
     const delta = (a, b) => {
       if (!known || !b) return '';
       const p = Math.round(((a - b) / b) * 100);
-      if (p === 0) return 'เท่ากับเดือนก่อน';
-      return (p > 0 ? '▲ ' : '▼ ') + Math.abs(p) + '% จากเดือนก่อน';
+      if (p === 0) return `เท่ากับ${u}ก่อน`;
+      // ฐานเล็กมาก (เช่น เพิ่งเริ่มจดปลายปีก่อน) เปอร์เซ็นต์จะสูงเกินจริง บอกเป็นจำนวนเงินแทน
+      if (p >= 300) return `▲ มากกว่า${u}ก่อน ${baht(a - b)}`;
+      return (p > 0 ? '▲ ' : '▼ ') + Math.abs(p) + `% จาก${u}ก่อน`;
     };
     $('#incD').textContent = delta(cur.inc, prev.inc);
     $('#expD').textContent = delta(cur.exp, prev.exp);
     const share = cur.inc > 0 ? cur.exp / cur.inc : cur.exp > 0 ? 1 : 0;
     $('#meterFill').style.width = Math.min(100, Math.round(share * 100)) + '%';
     let mt = '';
-    if (known && cur.inc > 0 && cur.exp <= cur.inc) mt = `ใช้ไปแล้ว ${Math.round(share * 100)}% ของรายรับเดือนนี้`;
+    if (known && cur.inc > 0 && cur.exp <= cur.inc) mt = `ใช้ไปแล้ว ${Math.round(share * 100)}% ของรายรับทั้ง${u}`;
     else if (known && cur.exp > cur.inc) mt = `ใช้เกินรายรับ ${baht(cur.exp - cur.inc)}`;
-    else if (known) mt = 'ยังไม่มีรายการเดือนนี้';
+    else if (known) mt = `ยังไม่มีรายการใน${u}นี้`;
     $('#meterText').textContent = mt;
     let all = 0;
     for (const t of list) all += t.type === 'in' ? t.amount : -t.amount;
-    $('#allBal').textContent = known && list.length ? `ยอดสะสมทุกเดือน ${(all < 0 ? '−' : '') + baht(Math.abs(all))}` : '';
+    $('#allBal').textContent = known && list.length ? `ยอดสะสมทั้งหมด ${(all < 0 ? '−' : '') + baht(Math.abs(all))}` : '';
   }
 
   function renderForm() {
@@ -345,21 +359,52 @@
       .sort(sortTx);
   }
 
-  function renderList() {
-    const monthAll = allTx().filter(t => t.date.startsWith(S.ym));
-    const present = new Set(monthAll.map(t => t.cat));
-    if (S.filter !== 'all' && !present.has(S.filter)) S.filter = 'all';
-    $('#chips').innerHTML = [`<button type="button" class="chip" aria-pressed="${S.filter === 'all'}" data-f="all">ทั้งหมด</button>`]
-      .concat(S.cats.filter(c => present.has(c.id)).map(c =>
-        `<button type="button" class="chip" aria-pressed="${S.filter === c.id}" data-f="${esc(c.id)}"><span class="dot" style="--c:${catColor(c)}"></span>${esc(c.name)}</button>`)).join('');
-    $('#demoNote').hidden = !showingDemo();
+  // เดือนที่จะแสดงในมุมมองรายปี: ปีที่ผ่านมาแสดงครบ 12 เดือน ปีนี้แสดงถึงเดือนปัจจุบัน (บวกเดือนที่มีรายการ)
+  function yearMonths(list, y) {
+    const now = todayISO();
+    const lastM = String(y) < now.slice(0, 4) ? 12 : String(y) === now.slice(0, 4) ? Number(now.slice(5, 7)) : 0;
+    const out = [];
+    for (let m = 12; m >= 1; m--) {
+      const ym = `${y}-${pad(m)}`;
+      const t = totals(list, ym);
+      if (m <= lastM || t.n) out.push({ ym, m, ...t });
+    }
+    return out;
+  }
 
+  function renderYearList() {
+    const y = Number(S.ym.slice(0, 4));
+    const months = yearMonths(allTx(), y);
+    const list = $('#list');
+    if (!months.length) { list.innerHTML = '<p class="empty">ยังไม่มีรายการในปีนี้</p>'; return; }
+    list.innerHTML = months.map(r => {
+      const name = F_MLONG.format(new Date(y, r.m - 1, 1));
+      const meta = r.n ? `${r.n} รายการ · รับ +${baht(r.inc)} · จ่าย −${baht(r.exp)}` : 'ไม่มีรายการ';
+      return `<button type="button" class="tx mrow" data-ym="${r.ym}" aria-label="${esc(name)} คงเหลือ ${esc(moneyNet(r.net))} กดเพื่อดูรายการ"><span class="tt"><b>${esc(name)}</b><small>${esc(meta)}</small></span><span class="am ${r.net >= 0 && r.n ? 'in' : ''}">${r.n ? esc(moneyNet(r.net)) : '–'}</span></button>`;
+    }).join('');
+  }
+
+  function renderList() {
+    const year = isYear();
+    $('#listTitle').textContent = year ? 'สรุปรายเดือน' : 'รายการ';
+    $('#q').hidden = year;
+    $('#chips').hidden = year;
+    $('#demoNote').hidden = !showingDemo();
     const list = $('#list');
     if (!S.ready && S.tx.size === 0) {
       list.innerHTML = '<p class="empty">กำลังโหลดข้อมูล…</p>';
       $('#more').hidden = true;
       return;
     }
+    if (year) { $('#more').hidden = true; renderYearList(); return; }
+
+    const monthAll = allTx().filter(t => t.date.startsWith(S.ym));
+    const present = new Set(monthAll.map(t => t.cat));
+    if (S.filter !== 'all' && !present.has(S.filter)) S.filter = 'all';
+    $('#chips').innerHTML = [`<button type="button" class="chip" aria-pressed="${S.filter === 'all'}" data-f="all">ทั้งหมด</button>`]
+      .concat(S.cats.filter(c => present.has(c.id)).map(c =>
+        `<button type="button" class="chip" aria-pressed="${S.filter === c.id}" data-f="${esc(c.id)}"><span class="dot" style="--c:${catColor(c)}"></span>${esc(c.name)}</button>`)).join('');
+
     const rows = filteredMonth();
     if (!rows.length) {
       list.innerHTML = `<p class="empty">${S.q || S.filter !== 'all' ? 'ไม่พบรายการที่ตรงกัน' : 'ยังไม่มีรายการในเดือนนี้ เริ่มจดจากช่องด้านบนได้เลย'}</p>`;
@@ -373,8 +418,7 @@
     for (const t of shown) {
       if (t.date !== lastDay) {
         lastDay = t.date;
-        const n = dayNet.get(t.date);
-        html += `<div class="day"><span>${esc(F_DAY.format(parseISO(t.date)))}</span><b>${n < 0 ? '−' : '+'}${esc(baht(Math.abs(n)))}</b></div>`;
+        html += `<div class="day"><span>${esc(F_DAY.format(parseISO(t.date)))}</span><b>${esc(moneyNet(dayNet.get(t.date)))}</b></div>`;
       }
       const c = catById(t.cat);
       const meta = [c.name, t.time].filter(Boolean).join(' · ');
@@ -389,29 +433,30 @@
     $$('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === S.sumKind)));
     const sums = new Map();
     let total = 0;
+    const pre = scope();
     for (const t of allTx()) {
-      if (!t.date.startsWith(S.ym) || t.type !== S.sumKind) continue;
+      if (!t.date.startsWith(pre) || t.type !== S.sumKind) continue;
       sums.set(t.cat, (sums.get(t.cat) || 0) + t.amount);
       total += t.amount;
     }
     const rows = [...sums].sort((a, b) => b[1] - a[1]);
     const el = $('#catBars');
     if (!rows.length) {
-      el.innerHTML = `<p class="empty">ยังไม่มี${S.sumKind === 'in' ? 'รายรับ' : 'รายจ่าย'}ในเดือนนี้</p>`;
+      el.innerHTML = `<p class="empty">ยังไม่มี${S.sumKind === 'in' ? 'รายรับ' : 'รายจ่าย'}ใน${unit()}นี้</p>`;
       return;
     }
     const max = rows[0][1];
     el.innerHTML = rows.map(([id, v]) => {
       const c = catById(id);
       const pct = Math.round((v / total) * 100);
-      return `<button type="button" class="cb" data-f="${esc(id)}" aria-label="${esc(c.name)} ${esc(baht(v))} ${pct}% กดเพื่อดูรายการ">
+      return `<button type="button" class="cb" data-f="${esc(id)}" aria-label="${esc(c.name)} ${esc(baht(v))} ${pct}%${isYear() ? '' : ' กดเพื่อดูรายการ'}">
         <span class="nm"><span class="dot" style="--c:${catColor(c)}"></span>${esc(c.name)}</span>
         <span class="bar"><span style="width:${(v / max) * 100}%;background:${catColor(c)}"></span></span>
         <span class="v">${esc(baht(v))}<small>${pct}%</small></span></button>`;
     }).join('');
   }
 
-  // ---------- daily chart (SVG drawn at its own width) ----------
+  // ---------- column chart (SVG drawn at its own width): daily in month view, monthly in year view ----------
   let chart = null;
   function ticks(max) {
     if (max <= 0) return [0, 100];
@@ -422,31 +467,22 @@
     for (let v = 0; v < max + step * 0.999; v += step) out.push(Math.round(v * 100) / 100);
     return out;
   }
-  function drawDaily() {
-    const svg = $('#daySvg');
+
+  // series: [{ data, fill }] วางเป็นกลุ่มคอลัมน์ต่อช่อง
+  function drawColumns(svg, n, series, xLabels, avg, avgText) {
     const W = svg.clientWidth || 320, H = 200;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const [y, m] = S.ym.split('-').map(Number);
-    const days = new Date(y, m, 0).getDate();
-    const out = Array(days).fill(0), inc = Array(days).fill(0);
-    for (const t of allTx()) {
-      if (!t.date.startsWith(S.ym)) continue;
-      const d = Number(t.date.slice(8)) - 1;
-      (t.type === 'out' ? out : inc)[d] += t.amount;
-    }
-    const total = out.reduce((a, b) => a + b, 0);
-    const max = Math.max(...out);
+    const max = Math.max(0, ...series.flatMap(s => s.data));
     const tk = ticks(max);
     const top = tk[tk.length - 1];
     const fmtTick = v => (top >= 10000 ? COMPACT.format(v) : NUM.format(v));
     const padL = Math.max(28, 8 + 7 * fmtTick(top).length), padR = 6, padT = 26, padB = 24;
     const iw = W - padL - padR, ih = H - padT - padB;
-    const band = iw / days;
-    const bw = Math.max(2, Math.min(24, band - 2));
+    const band = iw / n, k = series.length;
+    const bw = Math.max(2, Math.min(24, (band - 4 - (k - 1) * 2) / k));
+    const gw = k * bw + (k - 1) * 2;
     const yOf = v => padT + ih - (v / top) * ih;
-    const isCur = S.ym === todayISO().slice(0, 7);
-    const elapsed = isCur ? new Date().getDate() : days;
-    const avg = total / Math.max(1, elapsed);
+    const yb = padT + ih;
 
     let g = '';
     for (const v of tk) {
@@ -454,20 +490,22 @@
       g += `<line x1="${padL}" x2="${W - padR}" y1="${yy}" y2="${yy}" stroke="${v === 0 ? 'var(--axis)' : 'var(--grid)'}" stroke-width="1"/>`;
       g += `<text x="${padL - 6}" y="${yy + 4}" text-anchor="end">${esc(fmtTick(v))}</text>`;
     }
-    for (let i = 0; i < days; i++) {
-      if (!out[i]) continue;
-      const h = Math.max(1, (out[i] / top) * ih);
-      const x = padL + i * band + (band - bw) / 2, yb = padT + ih;
-      const r = Math.min(4, bw / 2, h);
-      g += `<path d="M${x} ${yb}V${yb - h + r}Q${x} ${yb - h} ${x + r} ${yb - h}H${x + bw - r}Q${x + bw} ${yb - h} ${x + bw} ${yb - h + r}V${yb}Z" fill="var(--s1)"/>`;
+    for (let i = 0; i < n; i++) {
+      series.forEach((s, si) => {
+        const v = s.data[i];
+        if (!v) return;
+        const h = Math.max(1, (v / top) * ih);
+        const x = padL + i * band + (band - gw) / 2 + si * (bw + 2);
+        const r = Math.min(4, bw / 2, h);
+        g += `<path d="M${x} ${yb}V${yb - h + r}Q${x} ${yb - h} ${x + r} ${yb - h}H${x + bw - r}Q${x + bw} ${yb - h} ${x + bw} ${yb - h + r}V${yb}Z" fill="${s.fill}"/>`;
+      });
     }
-    const labelDays = [1, 5, 10, 15, 20, 25, days].filter((d, i, a) => a.indexOf(d) === i && (d === days || days - d >= 3));
-    for (const d of labelDays) g += `<text x="${padL + (d - 0.5) * band}" y="${H - 6}" text-anchor="middle">${d}</text>`;
+    for (const [i, text] of xLabels) g += `<text x="${padL + (i + 0.5) * band}" y="${H - 6}" text-anchor="middle">${esc(text)}</text>`;
     if (avg > 0) {
       const ya = Math.round(yOf(avg)) + 0.5;
       g += `<line x1="${padL}" x2="${W - padR}" y1="${ya}" y2="${ya}" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
       g += `<line id="avgKey" x1="0" x2="20" y1="9.5" y2="9.5" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-      g += `<text id="avgLbl" x="${W - padR}" y="14" text-anchor="end">${esc(`เฉลี่ย ${baht(avg)}/วัน`)}</text>`;
+      g += `<text id="avgLbl" x="${W - padR}" y="14" text-anchor="end">${esc(avgText)}</text>`;
     }
     g += `<rect id="hov" x="0" y="${padT}" width="${band}" height="${ih}" fill="var(--ink)" opacity="0" pointer-events="none"/>`;
     svg.innerHTML = g;
@@ -477,30 +515,74 @@
       keyEl.setAttribute('x1', x0 - 22);
       keyEl.setAttribute('x2', x0);
     }
-    chart = { padL, band, days, out, inc, y, m, W };
+    return { padL, band, n, W };
+  }
 
+  function drawChart() {
+    const svg = $('#daySvg');
+    const [y, m] = S.ym.split('-').map(Number);
+    const year = isYear();
+    const now = new Date();
+    const n = year ? 12 : new Date(y, m, 0).getDate();
+    const out = Array(n).fill(0), inc = Array(n).fill(0);
+    const pre = scope();
+    for (const t of allTx()) {
+      if (!t.date.startsWith(pre)) continue;
+      const i = Number(year ? t.date.slice(5, 7) : t.date.slice(8)) - 1;
+      (t.type === 'out' ? out : inc)[i] += t.amount;
+    }
+    const total = out.reduce((a, b) => a + b, 0);
+    const max = Math.max(...out);
+    let elapsed = n;
+    if (year && y === now.getFullYear()) elapsed = now.getMonth() + 1;
+    if (!year && S.ym === todayISO().slice(0, 7)) elapsed = now.getDate();
+    const avg = total / Math.max(1, elapsed);
+
+    $('#chartTitle').textContent = year ? 'รายรับรายจ่ายรายเดือน' : 'รายจ่ายรายวัน';
+    $('#legend').hidden = !year;
     const sub = $('#daySub');
-    if (max > 0) {
-      const di = out.indexOf(max);
-      sub.textContent = `ใช้มากสุดวันที่ ${F_SHORT.format(new Date(y, m - 1, di + 1))} ${baht(max)} · เฉลี่ย ${baht(avg)} ต่อวัน`;
-    } else sub.textContent = 'ยังไม่มีรายจ่ายในเดือนนี้';
-    svg.setAttribute('aria-label', `กราฟรายจ่ายรายวัน ${sub.textContent}`);
-
-    const rows = [];
-    for (let i = 0; i < days; i++) if (out[i] || inc[i]) rows.push(`<tr><td>${esc(F_SHORT.format(new Date(y, m - 1, i + 1)))}</td><td class="n">${out[i] ? esc(baht(out[i])) : '–'}</td><td class="n">${inc[i] ? esc(baht(inc[i])) : '–'}</td></tr>`);
-    $('#dayTable').innerHTML = rows.length
-      ? `<table><thead><tr><th>วันที่</th><th class="n">รายจ่าย</th><th class="n">รายรับ</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
-      : '<p class="empty">ไม่มีข้อมูล</p>';
+    let geo, rows;
+    if (year) {
+      const narrow = (svg.clientWidth || 320) < 520;
+      const labels = Array.from({ length: 12 }, (_, i) => [i, F_MSHORT.format(new Date(y, i, 1))]).filter(([i]) => !narrow || i % 2 === 0);
+      geo = drawColumns(svg, 12, [{ data: inc, fill: 'var(--s3)' }, { data: out, fill: 'var(--s1)' }], labels, avg, `เฉลี่ยจ่าย ${baht(avg)}/เดือน`);
+      sub.textContent = max > 0
+        ? `จ่ายมากสุดเดือน${F_MLONG.format(new Date(y, out.indexOf(max), 1))} ${baht(max)} · เฉลี่ย ${baht(avg)} ต่อเดือน`
+        : 'ยังไม่มีรายจ่ายในปีนี้';
+      rows = [];
+      for (let i = 0; i < 12; i++) if (out[i] || inc[i]) rows.push(`<tr><td>${esc(F_MLONG.format(new Date(y, i, 1)))}</td><td class="n">${esc(baht(inc[i]))}</td><td class="n">${esc(baht(out[i]))}</td><td class="n">${esc(moneyNet(inc[i] - out[i]))}</td></tr>`);
+      $('#dayTable').innerHTML = rows.length
+        ? `<table><thead><tr><th>เดือน</th><th class="n">รายรับ</th><th class="n">รายจ่าย</th><th class="n">คงเหลือ</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+        : '<p class="empty">ไม่มีข้อมูล</p>';
+    } else {
+      const labels = [1, 5, 10, 15, 20, 25, n].filter((d, i, a) => a.indexOf(d) === i && (d === n || n - d >= 3)).map(d => [d - 1, String(d)]);
+      geo = drawColumns(svg, n, [{ data: out, fill: 'var(--s1)' }], labels, avg, `เฉลี่ย ${baht(avg)}/วัน`);
+      sub.textContent = max > 0
+        ? `ใช้มากสุดวันที่ ${F_SHORT.format(new Date(y, m - 1, out.indexOf(max) + 1))} ${baht(max)} · เฉลี่ย ${baht(avg)} ต่อวัน`
+        : 'ยังไม่มีรายจ่ายในเดือนนี้';
+      rows = [];
+      for (let i = 0; i < n; i++) if (out[i] || inc[i]) rows.push(`<tr><td>${esc(F_SHORT.format(new Date(y, m - 1, i + 1)))}</td><td class="n">${out[i] ? esc(baht(out[i])) : '–'}</td><td class="n">${inc[i] ? esc(baht(inc[i])) : '–'}</td></tr>`);
+      $('#dayTable').innerHTML = rows.length
+        ? `<table><thead><tr><th>วันที่</th><th class="n">รายจ่าย</th><th class="n">รายรับ</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+        : '<p class="empty">ไม่มีข้อมูล</p>';
+    }
+    svg.setAttribute('aria-label', `${$('#chartTitle').textContent} ${sub.textContent}`);
+    chart = { ...geo, year, out, inc, y, m };
     hideTip();
   }
 
   let tipIdx = -1;
   function showTip(i) {
-    if (!chart || i < 0 || i >= chart.days) return hideTip();
+    if (!chart || i < 0 || i >= chart.n) return hideTip();
     tipIdx = i;
     const tip = $('#tip');
-    const d = new Date(chart.y, chart.m - 1, i + 1);
-    tip.innerHTML = `<b>${esc(F_DAY.format(d))}</b>รายจ่าย ${esc(baht(chart.out[i]))}<br>รายรับ ${esc(baht(chart.inc[i]))}`;
+    if (chart.year) {
+      const d = new Date(chart.y, i, 1);
+      tip.innerHTML = `<b>${esc(F_MONTH.format(d))}</b>รายรับ ${esc(baht(chart.inc[i]))}<br>รายจ่าย ${esc(baht(chart.out[i]))}<br>คงเหลือ ${esc(moneyNet(chart.inc[i] - chart.out[i]))}`;
+    } else {
+      const d = new Date(chart.y, chart.m - 1, i + 1);
+      tip.innerHTML = `<b>${esc(F_DAY.format(d))}</b>รายจ่าย ${esc(baht(chart.out[i]))}<br>รายรับ ${esc(baht(chart.inc[i]))}`;
+    }
     tip.hidden = false;
     const cx = chart.padL + (i + 0.5) * chart.band;
     const w = tip.offsetWidth;
@@ -599,7 +681,7 @@
       ts: prev ? prev.ts : Date.now(),
     };
     if (prev && prev.ref) t.ref = prev.ref;
-    if (!t.date.startsWith(S.ym)) S.ym = t.date.slice(0, 7);
+    if (!t.date.startsWith(scope())) S.ym = t.date.slice(0, 7);
     putTx([t]);
     toast(prev ? 'แก้ไขแล้ว' : `บันทึก${c.name} ${baht(amount)} แล้ว`);
     resetForm();
@@ -631,19 +713,36 @@
   });
 
   // ---------------- list + filters ----------------
-  $('#list').addEventListener('click', e => { const b = e.target.closest('.tx'); if (b) startEdit(b.dataset.id); });
+  $('#list').addEventListener('click', e => {
+    const mr = e.target.closest('.mrow');
+    if (mr) {
+      setView('month', mr.dataset.ym);
+      $('.top').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      return;
+    }
+    const b = e.target.closest('.tx');
+    if (b) startEdit(b.dataset.id);
+  });
   $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { S.filter = b.dataset.f; S.limit = 120; renderList(); } });
   $('#catBars').addEventListener('click', e => {
     const b = e.target.closest('[data-f]');
-    if (!b) return;
+    if (!b || isYear()) return;
     S.filter = b.dataset.f; S.limit = 120; renderList();
     $('#chips').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
   $('#q').addEventListener('input', e => { S.q = e.target.value; S.limit = 120; renderList(); });
   $('#more').addEventListener('click', () => { S.limit += 200; renderList(); });
   $$('.seg button').forEach(b => b.addEventListener('click', () => { S.sumKind = b.dataset.k; renderCatBars(); }));
-  $('#prevM').addEventListener('click', () => { S.ym = shiftYM(S.ym, -1); S.filter = 'all'; render(); });
-  $('#nextM').addEventListener('click', () => { S.ym = shiftYM(S.ym, 1); S.filter = 'all'; render(); });
+  $('#prevM').addEventListener('click', () => { S.ym = shiftYM(S.ym, isYear() ? -12 : -1); S.filter = 'all'; render(); });
+  $('#nextM').addEventListener('click', () => { S.ym = shiftYM(S.ym, isYear() ? 12 : 1); S.filter = 'all'; render(); });
+  function setView(v, ym) {
+    S.view = v === 'year' ? 'year' : 'month';
+    if (ym) S.ym = ym;
+    S.filter = 'all';
+    LS.set(K_VIEW, S.view);
+    render();
+  }
+  $$('.viewseg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
 
   const svg = $('#daySvg');
   const idxAt = x => (chart ? Math.floor((x - chart.padL) / chart.band) : -1);
@@ -652,16 +751,22 @@
     showTip(idxAt(e.clientX - r.left));
   });
   svg.addEventListener('pointerleave', hideTip);
+  svg.addEventListener('click', e => {
+    if (!chart || !chart.year) return;
+    const i = idxAt(e.clientX - svg.getBoundingClientRect().left);
+    if (i >= 0 && i < 12) setView('month', `${chart.y}-${pad(i + 1)}`);
+  });
   svg.addEventListener('blur', hideTip);
   svg.addEventListener('keydown', e => {
     if (!chart) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const start = tipIdx < 0 ? (e.key === 'ArrowRight' ? -1 : chart.days) : tipIdx;
-      showTip(Math.max(0, Math.min(chart.days - 1, start + (e.key === 'ArrowRight' ? 1 : -1))));
+      const start = tipIdx < 0 ? (e.key === 'ArrowRight' ? -1 : chart.n) : tipIdx;
+      showTip(Math.max(0, Math.min(chart.n - 1, start + (e.key === 'ArrowRight' ? 1 : -1))));
     } else if (e.key === 'Escape') hideTip();
+    else if (e.key === 'Enter' && chart.year && tipIdx >= 0) setView('month', `${chart.y}-${pad(tipIdx + 1)}`);
   });
-  const ro = new ResizeObserver(() => drawDaily());
+  const ro = new ResizeObserver(() => drawChart());
   ro.observe(svg);
 
   // ---------------- import from statement ----------------

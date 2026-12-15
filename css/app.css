@@ -76,7 +76,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 @media(min-width:900px){.topgrid{grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:56px;align-items:start}}
 .month{display:flex;align-items:center;gap:12px}
 .month h1{font-size:clamp(32px,5vw,52px);min-width:0;text-align:center}
-.lab{font-size:14px;color:rgba(255,255,255,.85);margin-top:28px;display:block}
+.lab{font-size:14px;color:rgba(255,255,255,.85);margin-top:24px;display:block}
+.viewseg{display:inline-flex;margin-top:14px;border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:3px}
+.viewseg button{border:0;background:none;color:#fff;min-height:38px;padding:6px 18px;border-radius:9px;font-size:15px}
+.viewseg button:hover{background:rgba(255,255,255,.12)}
+.viewseg button[aria-pressed=true]{background:#fff;color:var(--band);font-weight:600}
 .hero{font-size:clamp(52px,10vw,88px);font-weight:600;line-height:1;letter-spacing:-.02em;margin:8px 0 20px;font-family:var(--sans)}
 .meter{height:8px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;max-width:520px}
 .meter span{display:block;height:100%;width:0;background:#fff;border-radius:99px;transition:width .4s}
@@ -130,6 +134,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .tx:hover{background:var(--soft)}
 .tx .ico{width:36px;height:36px}
 .tx .ico svg{width:19px;height:19px}
+.mrow{grid-template-columns:minmax(0,1fr) auto;padding-block:14px}
+.mrow .tt b{font-size:17px}
 .tt b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tt small{display:block;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .am{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -150,6 +156,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .cb .v{text-align:end;font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;white-space:nowrap}
 .cb .v small{display:block;font-weight:400;color:var(--mut);font-size:12px}
 .chart{position:relative;margin-top:8px}
+.legend{display:flex;gap:16px;font-size:14px;margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
 #daySvg{display:block;width:100%;height:200px;overflow:visible}
 #daySvg text{font-family:var(--sans);font-size:12px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.14);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.45;white-space:nowrap;z-index:2}

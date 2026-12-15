@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>บัญชีรายรับรายจ่าย</title>
-<meta name="claude:search" content="เว็บบัญชีรายรับรายจ่ายส่วนตัวภาษาไทย จดรายจ่ายเติมเกม ซื้อข้าว ซื้อของ และรายรับจากการทำงาน ดูยอดคงเหลือรายเดือน กราฟรายจ่ายรายวันและสัดส่วนตามหมวด นำเข้ารายการจากไฟล์ Statement PDF หรือ CSV ของธนาคาร พร้อมจัดหมวดอัตโนมัติ คล้ายแอปจดรายรับรายจ่ายหรือสมุดบัญชีครัวเรือน">
+<meta name="claude:search" content="เว็บบัญชีรายรับรายจ่ายส่วนตัวภาษาไทย จดรายจ่ายเติมเกม ซื้อข้าว ซื้อของ และรายรับจากการทำงาน ดูยอดคงเหลือรายเดือนและรายปี กราฟรายจ่ายรายวัน รายรับรายจ่ายรายเดือน และสัดส่วนตามหมวด นำเข้ารายการจากไฟล์ Statement PDF หรือ CSV ของธนาคาร พร้อมจัดหมวดอัตโนมัติ คล้ายแอปจดรายรับรายจ่ายหรือสมุดบัญชีครัวเรือน">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=Noto+Serif+Thai:wght@500;600&family=Spectral:wght@500&display=swap">
@@ -27,7 +27,11 @@
           <h1 id="monthLabel">เดือนนี้</h1>
           <button type="button" id="nextM" class="onband round" aria-label="เดือนถัดไป">›</button>
         </div>
-        <p class="lab">คงเหลือเดือนนี้</p>
+        <div class="viewseg" role="group" aria-label="ดูเป็น">
+          <button type="button" data-v="month" aria-pressed="true">รายเดือน</button>
+          <button type="button" data-v="year" aria-pressed="false">รายปี</button>
+        </div>
+        <p class="lab" id="netLab">คงเหลือทั้งเดือน</p>
         <p id="net" class="hero">฿0</p>
         <div class="meter" aria-hidden="true"><span id="meterFill"></span></div>
         <p id="meterText" class="small onband-mut"></p>
@@ -76,7 +80,7 @@
   <section class="wrap cols">
     <div class="listcol">
       <div class="sechead">
-        <h2>รายการเดือนนี้</h2>
+        <h2 id="listTitle">รายการ</h2>
         <input id="q" type="search" placeholder="ค้นหาโน้ตหรือหมวด" aria-label="ค้นหารายการ">
       </div>
       <div id="chips" class="chips scroll" role="group" aria-label="กรองตามหมวด"></div>
@@ -98,8 +102,9 @@
       </section>
 
       <section class="panel">
-        <h2>รายจ่ายรายวัน</h2>
+        <h2 id="chartTitle">รายจ่ายรายวัน</h2>
         <p id="daySub" class="small mut"></p>
+        <div id="legend" class="legend" hidden><span><i style="background:var(--s3)"></i>รายรับ</span><span><i style="background:var(--s1)"></i>รายจ่าย</span></div>
         <div class="chart" id="chartBox">
           <svg id="daySvg" role="img" aria-label="กราฟรายจ่ายรายวัน" tabindex="0"></svg>
           <div id="tip" class="tip" hidden></div>
