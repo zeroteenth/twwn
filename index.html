@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>บัญชีรายรับรายจ่าย</title>
+<meta name="claude:search" content="เว็บบัญชีรายรับรายจ่ายส่วนตัวภาษาไทย จดรายจ่ายเติมเกม ซื้อข้าว ซื้อของ และรายรับจากการทำงาน ดูยอดคงเหลือรายเดือน กราฟรายจ่ายรายวันและสัดส่วนตามหมวด นำเข้ารายการจากไฟล์ Statement PDF หรือ CSV ของธนาคาร พร้อมจัดหมวดอัตโนมัติ คล้ายแอปจดรายรับรายจ่ายหรือสมุดบัญชีครัวเรือน">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Inter:wght@400;500;600&family=Noto+Serif+Thai:wght@500;600&family=Spectral:wght@500&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <claude-header class="topbar">
+      <span class="brand">บัญชีรายรับรายจ่าย</span>
+      <span id="sync" class="pill">กำลังเปิด…</span>
+      <button type="button" id="btnSettings" class="onband">ตั้งค่าหมวด</button>
+    </claude-header>
+
+    <div class="topgrid">
+      <section class="sum" aria-labelledby="monthLabel">
+        <div class="month">
+          <button type="button" id="prevM" class="onband round" aria-label="เดือนก่อน">‹</button>
+          <h1 id="monthLabel">เดือนนี้</h1>
+          <button type="button" id="nextM" class="onband round" aria-label="เดือนถัดไป">›</button>
+        </div>
+        <p class="lab">คงเหลือเดือนนี้</p>
+        <p id="net" class="hero">฿0</p>
+        <div class="meter" aria-hidden="true"><span id="meterFill"></span></div>
+        <p id="meterText" class="small onband-mut"></p>
+        <div class="tiles">
+          <div class="tile"><span class="lab">รายรับ</span><b id="inc">฿0</b><span id="incD" class="delta"></span></div>
+          <div class="tile"><span class="lab">รายจ่าย</span><b id="exp">฿0</b><span id="expD" class="delta"></span></div>
+        </div>
+        <p id="allBal" class="small onband-mut"></p>
+      </section>
+
+      <form id="addForm" class="card add" autocomplete="off" novalidate>
+        <div class="formhead">
+          <h2 id="formTitle">จดรายการ</h2>
+          <button type="button" id="cancelEdit" class="link" hidden>ยกเลิกแก้ไข</button>
+        </div>
+        <div id="catPick" class="catpick" role="radiogroup" aria-label="หมวด"></div>
+        <div id="catMore" class="catmore" role="radiogroup" aria-label="หมวดอื่น"></div>
+        <label for="amt" class="flab">จำนวนเงิน (บาท)</label>
+        <div class="amtrow">
+          <span class="cur" aria-hidden="true">฿</span>
+          <input id="amt" inputmode="decimal" placeholder="0" aria-describedby="amtHelp">
+        </div>
+        <p id="amtHelp" class="small mut">พิมพ์บวกกันได้ เช่น 40+15</p>
+        <div id="quick" class="quick"></div>
+        <div class="two">
+          <div>
+            <label for="note" class="flab">โน้ต</label>
+            <input id="note" maxlength="200" placeholder="เช่น ข้าวมันไก่">
+          </div>
+          <div>
+            <label for="date" class="flab">วันที่</label>
+            <input id="date" type="date">
+          </div>
+        </div>
+        <p id="formErr" class="err" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="delBtn" class="danger" hidden>ลบรายการ</button>
+          <button type="submit" id="saveBtn" class="primary">บันทึกรายจ่าย</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="wrap cols">
+    <div class="listcol">
+      <div class="sechead">
+        <h2>รายการเดือนนี้</h2>
+        <input id="q" type="search" placeholder="ค้นหาโน้ตหรือหมวด" aria-label="ค้นหารายการ">
+      </div>
+      <div id="chips" class="chips scroll" role="group" aria-label="กรองตามหมวด"></div>
+      <p id="demoNote" class="note" hidden>นี่คือข้อมูลตัวอย่าง จะหายไปเองเมื่อคุณบันทึกรายการแรก</p>
+      <div id="list" aria-live="polite"></div>
+      <button type="button" id="more" class="ghost wide" hidden>แสดงเพิ่ม</button>
+    </div>
+
+    <aside class="sidecol">
+      <section class="panel">
+        <div class="sechead">
+          <h2 id="catTitle">ใช้เงินไปกับอะไร</h2>
+          <div class="seg" role="group" aria-label="เลือกดู">
+            <button type="button" data-k="out" aria-pressed="true">รายจ่าย</button>
+            <button type="button" data-k="in" aria-pressed="false">รายรับ</button>
+          </div>
+        </div>
+        <div id="catBars"></div>
+      </section>
+
+      <section class="panel">
+        <h2>รายจ่ายรายวัน</h2>
+        <p id="daySub" class="small mut"></p>
+        <div class="chart" id="chartBox">
+          <svg id="daySvg" role="img" aria-label="กราฟรายจ่ายรายวัน" tabindex="0"></svg>
+          <div id="tip" class="tip" hidden></div>
+        </div>
+        <details class="tbl">
+          <summary>ดูเป็นตาราง</summary>
+          <div id="dayTable"></div>
+        </details>
+      </section>
+    </aside>
+  </section>
+
+  <section class="import" id="kplus" aria-labelledby="impTitle">
+    <div class="wrap">
+      <h2 id="impTitle">นำเข้ารายการจาก K PLUS</h2>
+      <p class="lede">แอป K PLUS ไม่เปิดให้เว็บอื่นดึงรายการจากบัญชีส่วนตัวได้โดยตรง วิธีที่ปลอดภัยคือขอ Statement จากแอปแล้วนำไฟล์มาใส่ที่นี่ ไฟล์ถูกอ่านในเครื่องของคุณ เก็บไว้เฉพาะรายการที่คุณกดนำเข้า</p>
+      <div class="impgrid">
+        <ol class="steps">
+          <li><b>ขอ Statement ในแอป K PLUS</b><span>เลือกบัญชีแล้วขอรายการเดินบัญชี ธนาคารจะส่งไฟล์ PDF ให้ทางอีเมล</span></li>
+          <li><b>เลือกไฟล์ที่นี่</b><span>ถ้าไฟล์มีรหัสผ่าน ให้ดูวิธีตั้งรหัสในอีเมลจากธนาคาร แล้วใส่ในช่องที่ขึ้นมา</span></li>
+          <li><b>ตรวจหมวดแล้วกดนำเข้า</b><span>ระบบเดาหมวดให้จากชื่อร้าน รายการที่เคยนำเข้าแล้วจะถูกข้ามให้เอง</span></li>
+        </ol>
+        <div class="card impcard">
+          <label class="drop" id="drop">
+            <input id="file" type="file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain">
+            <b>เลือกไฟล์ Statement</b>
+            <span class="small mut">PDF จาก K PLUS หรือ CSV · ลากไฟล์มาวางก็ได้</span>
+          </label>
+          <div id="pwRow" class="pwrow" hidden>
+            <label for="pw" class="flab">รหัสผ่านไฟล์ PDF</label>
+            <div class="inline">
+              <input id="pw" type="password" autocomplete="off">
+              <button type="button" id="pwGo" class="primary">เปิดไฟล์</button>
+            </div>
+          </div>
+          <p id="impMsg" class="msg" role="status"></p>
+          <details id="pasteBox">
+            <summary>หรือวางข้อความเอง</summary>
+            <textarea id="paste" rows="7" placeholder="วางข้อความจาก Statement หรือ CSV เช่น&#10;15/12/2569 08:12 ชำระเงิน 45.00 1,205.00 ร้านข้าวมันไก่"></textarea>
+            <div class="inline">
+              <button type="button" id="parseBtn" class="primary">อ่านข้อความ</button>
+              <button type="button" id="sampleBtn" class="link">ใส่ข้อความตัวอย่าง</button>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div id="review" class="review" hidden>
+        <div class="revhead">
+          <div>
+            <h3>ตรวจก่อนนำเข้า</h3>
+            <p id="revSum" class="small mut"></p>
+          </div>
+          <div class="inline">
+            <button type="button" id="revAll" class="ghost">เลือกทั้งหมด</button>
+            <button type="button" id="revCancel" class="ghost">ยกเลิก</button>
+            <button type="button" id="revGo" class="primary">นำเข้า</button>
+          </div>
+        </div>
+        <div id="revList"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap footgrid">
+    <div>
+      <h2>สำรองข้อมูล</h2>
+      <p id="storeNote" class="small"></p>
+    </div>
+    <div class="inline wrapbtn">
+      <button type="button" id="expCsv" class="onband">ดาวน์โหลด CSV</button>
+      <button type="button" id="expJson" class="onband">สำรองเป็นไฟล์</button>
+      <label class="onband btnlike" for="restore">กู้คืนจากไฟล์</label>
+      <input id="restore" type="file" accept=".json,application/json" class="vh">
+    </div>
+  </div>
+</footer>
+
+<dialog id="settings" aria-labelledby="setTitle">
+  <div class="dlg">
+    <div class="dlghead">
+      <h2 id="setTitle">ตั้งค่าหมวด</h2>
+      <button type="button" class="x" data-close aria-label="ปิด">×</button>
+    </div>
+    <p class="small mut">คำสำคัญใช้จัดหมวดอัตโนมัติตอนนำเข้าจาก Statement คั่นแต่ละคำด้วยจุลภาค เช่น ชื่อร้านหรือชื่อเกม</p>
+    <div id="catEdit"></div>
+    <fieldset class="newcat">
+      <legend>เพิ่มหมวดใหม่</legend>
+      <div class="inline">
+        <input id="ncName" maxlength="30" placeholder="เช่น ค่าเดินทาง" aria-label="ชื่อหมวดใหม่">
+        <select id="ncType" aria-label="ประเภท"><option value="out">รายจ่าย</option><option value="in">รายรับ</option></select>
+        <button type="button" id="ncAdd" class="ghost">เพิ่ม</button>
+      </div>
+    </fieldset>
+    <p id="setErr" class="err" role="alert"></p>
+    <div class="dlgfoot">
+      <button type="button" id="wipe" class="danger ghost">ลบข้อมูลทั้งหมด</button>
+      <button type="button" id="catSave" class="primary">บันทึก</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="ask">
+  <div class="dlg">
+    <p id="askText"></p>
+    <div class="dlgfoot">
+      <button type="button" id="askNo" class="ghost">ยกเลิก</button>
+      <button type="button" id="askYes" class="danger">ยืนยัน</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastText"></span><button type="button" id="toastAct" class="link" hidden></button></div>
+
+<script src="js/statement-parser.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

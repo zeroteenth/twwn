@@ -1,0 +1,10 @@
+{
+  "name": "twwn-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "เว็บบัญชีรายรับรายจ่ายส่วนตัว นำเข้ารายการจาก Statement K PLUS ได้",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test"
+  }
+}
