@@ -45,7 +45,7 @@
       <form id="addForm" class="card add" autocomplete="off" novalidate>
         <div class="formhead">
           <h2 id="formTitle">จดรายการ</h2>
-          <button type="button" id="cancelEdit" class="link" hidden>ยกเลิกแก้ไข</button>
+          <label for="slipFile" class="slipbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 3.8"/></svg>จากรูปสลิป</label>
         </div>
         <div id="catPick" class="catpick" role="radiogroup" aria-label="หมวด"></div>
         <div id="catMore" class="catmore" role="radiogroup" aria-label="หมวดอื่น"></div>
@@ -68,7 +68,6 @@
         </div>
         <p id="formErr" class="err" role="alert"></p>
         <div class="actions">
-          <button type="button" id="delBtn" class="danger" hidden>ลบรายการ</button>
           <button type="submit" id="saveBtn" class="primary">บันทึกรายจ่าย</button>
         </div>
       </form>
@@ -120,14 +119,20 @@
   <section class="import" id="kplus" aria-labelledby="impTitle">
     <div class="wrap">
       <h2 id="impTitle">นำเข้ารายการจาก K PLUS</h2>
-      <p class="lede">แอป K PLUS ไม่เปิดให้เว็บอื่นดึงรายการจากบัญชีส่วนตัวได้โดยตรง วิธีที่ปลอดภัยคือขอ Statement จากแอปแล้วนำไฟล์มาใส่ที่นี่ ไฟล์ถูกอ่านในเครื่องของคุณ เก็บไว้เฉพาะรายการที่คุณกดนำเข้า</p>
+      <p class="lede">แอป K PLUS ไม่เปิดให้เว็บอื่นดึงรายการจากบัญชีส่วนตัวได้โดยตรง แต่นำเข้าได้ 2 ทาง คือเลือกรูปสลิปที่เซฟไว้ในเครื่อง หรือใช้ไฟล์ Statement จากแอป ระบบเก็บไว้เฉพาะรายการที่คุณกดนำเข้า ไม่เก็บรูปหรือไฟล์</p>
       <div class="impgrid">
         <ol class="steps">
-          <li><b>ขอ Statement ในแอป K PLUS</b><span>เลือกบัญชีแล้วขอรายการเดินบัญชี ธนาคารจะส่งไฟล์ PDF ให้ทางอีเมล</span></li>
-          <li><b>เลือกไฟล์ที่นี่</b><span>ถ้าไฟล์มีรหัสผ่าน ให้ดูวิธีตั้งรหัสในอีเมลจากธนาคาร แล้วใส่ในช่องที่ขึ้นมา</span></li>
-          <li><b>ตรวจหมวดแล้วกดนำเข้า</b><span>ระบบเดาหมวดให้จากชื่อร้าน รายการที่เคยนำเข้าแล้วจะถูกข้ามให้เอง</span></li>
+          <li><b>เลือกรูปสลิปจากเครื่อง</b><span>ใช้สลิปที่ K PLUS บันทึกไว้ในคลังรูป หรือภาพหน้าจอก็ได้ เลือกได้หลายรูปพร้อมกัน ไม่ต้องผ่าน Drive</span></li>
+          <li><b>หรือใช้ไฟล์ Statement</b><span>ขอรายการเดินบัญชีในแอป K PLUS ธนาคารส่ง PDF มาทางอีเมล ถ้าไฟล์มีรหัสผ่าน ใส่ในช่องที่ขึ้นมา</span></li>
+          <li><b>ตรวจแล้วกดนำเข้า</b><span>แก้จำนวนเงินกับหมวดได้ก่อนนำเข้า รายการที่เคยนำเข้าแล้วจะถูกข้ามให้เอง</span></li>
         </ol>
         <div class="card impcard">
+          <label class="drop slipdrop">
+            <input id="slipFile" type="file" accept="image/*" multiple>
+            <svg class="big" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 3.8"/></svg>
+            <b>เลือกรูปสลิปจากเครื่อง</b>
+            <span id="slipNote" class="small mut">เลือกจากคลังรูปได้หลายรูปพร้อมกัน</span>
+          </label>
           <label class="drop" id="drop">
             <input id="file" type="file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain">
             <b>เลือกไฟล์ Statement</b>
@@ -207,6 +212,40 @@
       <button type="button" id="catSave" class="primary">บันทึก</button>
     </div>
   </div>
+</dialog>
+
+<dialog id="editDlg" aria-labelledby="edTitle">
+  <form id="edForm" class="dlg" novalidate>
+    <div class="dlghead">
+      <h2 id="edTitle">แก้ไขรายการ</h2>
+      <button type="button" class="x" data-close aria-label="ปิด">×</button>
+    </div>
+    <button type="button" id="edImgBox" class="edimg" aria-pressed="false" aria-label="ขยายรูปสลิป" hidden><img id="edImg" alt=""></button>
+    <p id="edHint" class="small mut edhint" hidden>แตะรูปเพื่อขยาย</p>
+    <label for="edAmt" class="flab">จำนวนเงิน (บาท)</label>
+    <div class="amtrow">
+      <span class="cur" aria-hidden="true">฿</span>
+      <input id="edAmt" inputmode="decimal" placeholder="0" autocomplete="off">
+    </div>
+    <div class="two">
+      <div>
+        <label for="edCat" class="flab">หมวด</label>
+        <select id="edCat"></select>
+      </div>
+      <div>
+        <label for="edDate" class="flab">วันที่</label>
+        <input id="edDate" type="date">
+      </div>
+    </div>
+    <label for="edNote" class="flab">โน้ต</label>
+    <input id="edNote" maxlength="200" placeholder="เช่น ข้าวมันไก่" autocomplete="off">
+    <p id="edErr" class="err" role="alert"></p>
+    <div class="dlgfoot">
+      <button type="button" id="edDel" class="danger ghost">ลบรายการ</button>
+      <button type="button" id="edPrev" class="ghost" hidden>ก่อนหน้า</button>
+      <button type="submit" id="edOk" class="primary">บันทึก</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="ask">
